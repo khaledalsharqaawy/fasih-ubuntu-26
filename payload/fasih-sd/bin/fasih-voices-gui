@@ -1,0 +1,1489 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""نافذة أصوات فصيح: قايمة بتتنقّل بالأسهم، كل صوت باسمه ولغته وحجمه، وتأكيد قبل أي تنزيل.
+
+بتتفتح من قايمة البرامج (أصوات فصيح) أو بالأمر: fasih-voices-gui
+"""
+
+import os
+import sys
+import threading
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fasih_voices_lib as lib
+
+try:
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk, Gdk, GLib
+except Exception as exc:  # مفيش GTK: نقولها بوضوح بدل ما نقع
+    sys.stderr.write("مش لاقي GTK: %r\n" % (exc,))
+    sys.exit(2)
+
+
+def _translate_static():
+    """لما الواجهة إنجليزي: أي نص ثابت على زرار أو ليبل أو عنوان بيتترجم وقت العرض."""
+    if lib.ui_language() != "en":
+        return
+    label_init = Gtk.Label.__init__
+
+    def label_init_tr(self, *a, **kw):
+        if kw.get("label"):
+            kw["label"] = lib.tr(kw["label"])
+        label_init(self, *a, **kw)
+
+    Gtk.Label.__init__ = label_init_tr
+    label_set = Gtk.Label.set_text
+
+    def label_set_tr(self, text):
+        return label_set(self, lib.tr(text))
+
+    Gtk.Label.set_text = label_set_tr
+    button_init = Gtk.Button.__init__
+
+    def button_init_tr(self, *a, **kw):
+        if kw.get("label"):
+            kw["label"] = lib.tr(kw["label"])
+        button_init(self, *a, **kw)
+
+    Gtk.Button.__init__ = button_init_tr
+    button_set = Gtk.Button.set_label
+
+    def button_set_tr(self, text):
+        return button_set(self, lib.tr(text))
+
+    Gtk.Button.set_label = button_set_tr
+    dialog_init = Gtk.Dialog.__init__
+
+    def dialog_init_tr(self, *a, **kw):
+        if kw.get("title"):
+            kw["title"] = lib.tr(kw["title"])
+        dialog_init(self, *a, **kw)
+
+    Gtk.Dialog.__init__ = dialog_init_tr
+    message_init = Gtk.MessageDialog.__init__
+
+    def message_init_tr(self, *a, **kw):
+        if kw.get("text"):
+            kw["text"] = lib.tr(kw["text"])
+        message_init(self, *a, **kw)
+
+    Gtk.MessageDialog.__init__ = message_init_tr
+    message_secondary = Gtk.MessageDialog.format_secondary_text
+
+    def message_secondary_tr(self, text):
+        return message_secondary(self, lib.tr(text))
+
+    Gtk.MessageDialog.format_secondary_text = message_secondary_tr
+    column_init = Gtk.TreeViewColumn.__init__
+
+    def column_init_tr(self, *a, **kw):
+        if a:
+            a = (lib.tr(a[0]),) + a[1:]
+        if kw.get("title"):
+            kw["title"] = lib.tr(kw["title"])
+        column_init(self, *a, **kw)
+
+    Gtk.TreeViewColumn.__init__ = column_init_tr
+
+
+_translate_static()
+
+
+class Window:
+    def __init__(self):
+        self.voices = []
+        self.have = {}
+        self.groups = {}
+        self.busy = False
+
+        self.win = Gtk.Window(title="أصوات فصيح")
+        self.win.set_default_size(640, 520)
+        self.win.set_resizable(True)
+        self.win.set_border_width(12)
+        self.win.connect("destroy", Gtk.main_quit)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.win.add(box)
+
+        self.header = Gtk.Label(label="")
+        self.header.set_xalign(0)
+        box.pack_start(self.header, False, False, 0)
+
+        hint = Gtk.Label(label="دي الأصوات المتسطّبة عندك بس. اختار اللغة بالأسهم، وبعدين Tab ينزّلك على أصواتها، وبعدها «خليه الصوت العربي» أو «خليه الصوت الإنجليزي». لو عايز صوت تاني اضغط «نزّل أصوات تانية».")
+        hint.set_xalign(0)
+        hint.set_line_wrap(True)
+        box.pack_start(hint, False, False, 0)
+
+        lists = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.pack_start(lists, True, True, 0)
+
+        self.lang_store = Gtk.ListStore(str, str)      # الاسم، المفتاح
+        self.lang_view = Gtk.TreeView(model=self.lang_store)
+        self.lang_view.set_headers_visible(False)
+        lang_column = Gtk.TreeViewColumn("اللغات")
+        lang_renderer = Gtk.CellRendererText()
+        lang_column.pack_start(lang_renderer, True)
+        lang_column.add_attribute(lang_renderer, "text", 0)
+        self.lang_view.append_column(lang_column)
+        self.lang_view.get_selection().connect("changed", self.on_language)
+        lang_scroller = Gtk.ScrolledWindow()
+        lang_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        lang_scroller.set_size_request(190, -1)
+        lang_scroller.add(self.lang_view)
+        lists.pack_start(lang_scroller, False, True, 0)
+
+        self.store = Gtk.ListStore(str, str, str, str)   # النص، النوع، الاسم، الحالة
+        self.view = Gtk.TreeView(model=self.store)
+        self.view.set_headers_visible(False)
+        column = Gtk.TreeViewColumn("الأصوات")
+        renderer = Gtk.CellRendererText()
+        renderer.set_property("wrap-width", 420)
+        renderer.set_property("ellipsize", 3)
+        renderer.set_fixed_size(-1, 32)
+        column.pack_start(renderer, True)
+        column.add_attribute(renderer, "text", 0)
+        self.view.append_column(column)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.add(self.view)
+        lists.pack_start(scroller, True, True, 0)
+        self.scroller = scroller
+        self.ROWS_SHOWN = 8
+
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.pack_start(buttons, False, False, 0)
+
+        self.lang_button = Gtk.Button(label="English" if lib.ui_language() == "ar" else "عربي")
+        self.lang_button.connect("clicked", self.on_switch_language)
+        buttons.pack_start(self.lang_button, True, True, 0)
+
+        self.download = Gtk.Button(label="نزّل أصوات تانية")
+        self.download.connect("clicked", self.on_more_downloads)
+        buttons.pack_start(self.download, True, True, 0)
+
+        self.use_ar = Gtk.Button(label="خليه الصوت العربي")
+        self.use_ar.connect("clicked", self.on_use_arabic)
+        buttons.pack_start(self.use_ar, True, True, 0)
+
+        self.use_en = Gtk.Button(label="خليه الصوت الإنجليزي")
+        self.use_en.connect("clicked", self.on_use_english)
+        buttons.pack_start(self.use_en, True, True, 0)
+
+        self.refresh_button = Gtk.Button(label="تحديث القائمة")
+        self.refresh_button.connect("clicked", self.on_refresh_list)
+        buttons.pack_start(self.refresh_button, True, True, 0)
+
+        self.more_button = Gtk.Button(label="المزيد")
+        self.more_button.connect("clicked", self.on_more)
+        buttons.pack_start(self.more_button, True, True, 0)
+
+        self.dict_button = Gtk.Button(label="قاموس النطق")
+        self.dict_button.connect("clicked", self.on_dictionary)
+        buttons.pack_start(self.dict_button, True, True, 0)
+
+        self.settings_button = Gtk.Button(label="الإعدادات")
+        self.settings_button.connect("clicked", self.on_settings)
+        buttons.pack_start(self.settings_button, True, True, 0)
+
+        close = Gtk.Button(label="إغلاق")
+        close.connect("clicked", lambda *a: self.win.destroy())
+        buttons.pack_start(close, True, True, 0)
+        self.dialog_open = False
+        self.win.connect("key-press-event", self.on_key)
+
+        options = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.pack_start(options, False, False, 0)
+        self.punct = Gtk.CheckButton(label="نطق علامات الترقيم (مقفول في الأصل)")
+        self.punct.set_active(lib.punctuation_on())
+        self.punct.connect("toggled", self.on_punct)
+        options.pack_start(self.punct, False, False, 0)
+
+        self.status = Gtk.Label(label="")
+        self.status.set_xalign(0)
+        self.status.set_line_wrap(True)
+        box.pack_start(self.status, False, False, 0)
+
+        self.download.set_can_default(True)
+        self.win.set_default(self.download)
+        self.reload()
+        self.win.show_all()
+        GLib.idle_add(self.fit_rows)
+
+    def fit_rows(self):
+        """بيسيب مساحة القايمة بعدد صحيح من السطور، فمافيش سطر بيتقطع في النص."""
+        height = 32
+        try:
+            area = self.view.get_background_area(Gtk.TreePath(0), self.view.get_column(0))
+            if area.height:
+                height = area.height
+        except Exception:
+            pass
+        total = height * self.ROWS_SHOWN
+        self.scroller.set_min_content_height(total)
+        self.scroller.set_max_content_height(total)
+        return False
+
+    def on_key(self, _widget, event):
+        """Escape بيقفل النافذة، بس مش وهو فيه سؤال مفتوح (السؤال بيقفل نفسه)."""
+        try:
+            if event.keyval == Gdk.KEY_Escape and not self.dialog_open:
+                self.win.destroy()
+                return True
+        except Exception:
+            pass
+        return False
+
+    def say_status(self, text):
+        self.status.set_text(text)
+        # Orca بيقرا التغيير في شريط الحالة لو الإعلان ده اتفعّل
+        try:
+            self.status.get_accessible().emit("announcement", text)
+        except Exception:
+            pass
+
+    def on_refresh_list(self, *_args):
+        """بيجيب القايمة من المصدر الأول، وبعدين يعرض. لو النت مقطوع بيفضل على المحفوظة."""
+        self.say_status(lib.tr("بيسأل على القايمة..."))
+        def work():
+            fresh, total, error = lib.refresh_catalog()
+            GLib.idle_add(self.refresh_finished, fresh, total, error)
+        threading.Thread(target=work, daemon=True).start()
+
+    def refresh_finished(self, fresh, total, error):
+        self.reload()
+        if error:
+            self.say_status(lib.tr("مش قادر أحدّث قايمة الأصوات، بعرض اللي عندي: %s") % error)
+        elif fresh:
+            self.say_status(lib.tr("فيه %d صوت جديد في القايمة (الكل %d). القايمة اتحدّثت.") % (fresh, total))
+        else:
+            self.say_status(lib.tr("القايمة محدّثة، فيها %d صوت.") % total)
+        return False
+
+    def on_switch_language(self, *_args):
+        """بيبدّل لغة الواجهة ويفتح البرنامج تاني باللغة التانية."""
+        target = "en" if lib.ui_language() == "ar" else "ar"
+        lib.set_ui_language(target)
+        if target == "en":
+            self.say_status("Interface in English. Reopening.")
+        else:
+            self.say_status("الواجهة بقت عربي. بفتح البرنامج تاني.")
+        GLib.timeout_add(600, self._reopen)
+        return False
+
+    def _reopen(self):
+        try:
+            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
+        except Exception as exc:
+            self.say_status("مش قدرت أفتح البرنامج تاني: %s" % (exc,))
+        return False
+
+    def on_more(self, *_args):
+        MoreWindow(self.win, self).run()
+
+    def on_dictionary(self, *_args):
+        window = DictionaryWindow(self.win, self)
+        window.run()
+
+    def on_settings(self, *_args):
+        dialog = SettingsDialog(self.win, self)
+        dialog.run()
+        dialog.destroy()
+
+    def on_punct(self, widget):
+        on = widget.get_active()
+        error = lib.set_punctuation(on)
+        if error:
+            widget.set_active(not on)
+            self.say_status("مش قدرت أحفظ إعداد الترقيم: %s" % error)
+            return
+        self.say_status(lib.tr("نطق علامات الترقيم: %s") % lib.tr("مفتوح" if on else "مقفول"))
+
+    TITLES = {
+        "عربي": "الأصوات العربية",
+        "إنجليزي": "الأصوات الإنجليزية",
+        "إنجليزي بريطاني": "الإنجليزية البريطانية",
+        "فرنسي": "الأصوات الفرنسية",
+        "ألماني": "الأصوات الألمانية",
+        "نرويجي": "الأصوات النرويجية",
+        "تركي": "الأصوات التركية",
+    }
+    # «عربي وإنجليزي» مستبعدة بقصد: صوت واحد للغتين بيلخبط أوركا لما بتغيّر اللغة
+    ORDER = ["عربي", "إنجليزي", "إنجليزي بريطاني", "فرنسي", "ألماني", "نرويجي", "تركي"]
+    # «عربي وإنجليزي» بيلخبط أوركا، والفرنسي مفيش ملفات لغته فمش بينطق: الاتنين مش بيظهروا
+    HIDDEN = {"عربي وإنجليزي", "فرنسي"}
+
+    BUNDLED = {"Riad": "رياض", "Bdl": "بدل"}
+
+    def display(self, name):
+        if lib.ui_language() == "en":
+            return name
+        if name in self.BUNDLED:
+            return self.BUNDLED[name]
+        for voice in self.voices:
+            if voice["name"] == name:
+                return voice.get("name_ar") or name
+        return name
+
+    def header_text(self):
+        return lib.tr("الصوت العربي: %s. الصوت الإنجليزي: %s.") % (self.display(lib.active()),
+                                                                  self.display(lib.english_voice_name()))
+
+    def reload(self, focus_name=None, language=None):
+        self.store.clear()
+        self.lang_store.clear()
+        try:
+            self.voices = lib.catalog()
+        except Exception as exc:
+            self.say_status("مش قادر أقرا قايمة الأصوات: %s" % (exc,))
+            self.voices = []
+        self.have = lib.installed()
+        self.header.set_text(self.header_text())
+
+        # القايمة بتعرض المتسطّب عند المستخدم بس، والتنزيل بقى في نافذة لوحدها
+        groups = {}
+        by_name = {voice["name"]: voice for voice in self.voices}
+        for name, info in self.have.items():
+            voice = by_name.get(name)
+            if voice is not None:
+                if voice.get("language") in self.HIDDEN:
+                    continue
+                groups.setdefault(voice.get("language", "عربي"), []).append(dict(voice))
+            else:
+                language_key = "عربي" if str(info.get("language", "")).lower().startswith("arab") else "إنجليزي"
+                groups.setdefault(language_key, []).append({
+                    "name": name, "name_ar": name, "language": language_key,
+                    "quality": info.get("quality") or "عادي", "size": info.get("size", 0),
+                })
+        self.groups = groups
+        keys = [key for key in self.ORDER if key in groups] + [k for k in groups if k not in self.ORDER]
+        for key in keys:
+            self.lang_store.append([lib.tr(self.TITLES.get(key, key)), key])
+
+        target_language = language
+        if focus_name:
+            for key, items in groups.items():
+                if any(v["name"] == focus_name for v in items):
+                    target_language = key
+                    break
+        if target_language not in keys:
+            active = lib.active()
+            for key, items in groups.items():
+                if any(v["name"] == active for v in items):
+                    target_language = key
+                    break
+        if target_language is None and keys:
+            target_language = keys[0]
+        for index, key in enumerate(keys):
+            if key == target_language:
+                self.lang_view.get_selection().select_path(Gtk.TreePath(index))
+                break
+        self.fill_voices(target_language, focus_name)
+
+    def on_language(self, selection):
+        model, tree_iter = selection.get_selected()
+        if tree_iter is None:
+            return
+        self.fill_voices(model[tree_iter][1], None)
+
+    def fill_voices(self, language, focus_name=None):
+        self.store.clear()
+        if not language:
+            return
+        items = list(getattr(self, "groups", {}).get(language, []))
+        order = {"ممتاز": 0, "عادي": 1}
+        items.sort(key=lambda v: (order.get(v.get("quality", ""), 2), v.get("name_ar") or v["name"]))
+        active = lib.active()
+        english = lib.english_voice_name()
+        for voice in items:
+            name = voice["name"]
+            label = (voice.get("name") or name) if lib.ui_language() == "en" else self.display(name)
+            quality = lib.tr(voice.get("quality", ""))
+            size = lib.size_local(voice["size"]) if voice.get("size") else ""
+            marks = []
+            if name == active:
+                marks.append(lib.tr("الصوت العربي الحالي"))
+            if name == english:
+                marks.append(lib.tr("الصوت الإنجليزي الحالي"))
+            sep = ", " if lib.ui_language() == "en" else "، "
+            state = sep.join(marks) if marks else lib.tr("متسطّب")
+            text = sep.join(x for x in (label, quality, size, state) if x)
+            self.store.append([text, "switch", name, state])
+        rows = len(self.store)
+        if not rows:
+            self.say_status(lib.tr("مفيش أصوات متسطّبة في اللغة دي. اضغط «نزّل أصوات تانية»."))
+            return
+        target = Gtk.TreePath(0)
+        if focus_name:
+            for index in range(rows):
+                if self.store[index][2] == focus_name:
+                    target = Gtk.TreePath(index)
+                    break
+        self.view.get_selection().select_path(target)
+        GLib.idle_add(self.fit_rows)
+
+    def focus_list(self):
+        self.lang_view.grab_focus()
+        return False
+        self.say_status("فيه %d صوت في القايمة." % rows)
+
+    def selected(self):
+        model, tree_iter = self.view.get_selection().get_selected()
+        if tree_iter is None:
+            return None, None
+        return model[tree_iter][1], model[tree_iter][2]
+
+    def on_use_arabic(self, *_args):
+        kind, name = self.selected()
+        if not name:
+            self.say_status("مفيش صوت مختار.")
+            return
+        if kind == "install":
+            self.say_status(lib.tr("%s مش متسطّب لسه. نزّله الأول.") % name)
+            return
+        lib.rename_slot(name)
+        lib.set_active(name)
+        self.say_status(lib.tr("خلص. الصوت العربي بقى %s، وبيشتغل على الكلام الجاي على طول.") % self.display(name))
+        self.reload(focus_name=name)
+
+    def on_use_english(self, *_args):
+        kind, name = self.selected()
+        if not name:
+            self.say_status("مفيش صوت مختار.")
+            return
+        if kind == "install":
+            self.say_status("%s مش متسطّب لسه. نزّله الأول." % name)
+            return
+        error = lib.set_english_voice(name)
+        if error:
+            self.say_status("مش قدرت أحفظ الصوت الإنجليزي: %s" % error)
+            return
+        self.say_status(lib.tr("خلص. الصوت الإنجليزي بقى %s.") % self.display(name))
+        self.reload(focus_name=name)
+
+    def on_more_downloads(self, *_args):
+        window = DownloadWindow(self.win, self)
+        window.run()
+        self.reload()
+
+    def message(self, title, body):
+        dialog = Gtk.MessageDialog(transient_for=self.win, modal=True,
+                                   message_type=Gtk.MessageType.INFO,
+                                   buttons=Gtk.ButtonsType.OK, text=title)
+        dialog.format_secondary_text(body)
+        self.dialog_open = True
+        dialog.run()
+        self.dialog_open = False
+        dialog.destroy()
+
+    def run(self):
+        Gtk.main()
+
+
+
+
+class DownloadWindow:
+    """نافذة تنزيل الأصوات: كل أصوات فصيح، والمتسطّب معلّم، والتنزيل بيحصل من هنا.
+
+    القايمة الأساسية بقت تعرض المتسطّب بس، فاللي محتاج تنزيل بيتشاف هنا.
+    """
+
+    TITLES = Window.TITLES
+    ORDER = Window.ORDER
+    HIDDEN = Window.HIDDEN
+
+    def __init__(self, parent, window):
+        self.window = window
+        self.busy = False
+        self.dialog_open = False
+        self.progress_dialog = None
+        self.voices = []
+        self.have = {}
+        self.groups = {}
+        self._last_percent = -1
+
+        self.dialog = Gtk.Dialog(title="تنزيل أصوات فصيح", transient_for=parent, flags=0)
+        self.dialog.set_default_size(920, 640)
+        self.dialog.add_button("إغلاق", Gtk.ResponseType.CLOSE)
+        self.dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.dialog.connect("key-press-event", self.on_key)
+        area = self.dialog.get_content_area()
+        area.set_spacing(10)
+        area.set_border_width(12)
+
+        hint = Gtk.Label(label="دي كل الأصوات اللي عند صاحب فصيح. المتسطّب عندك مكتوب جنبه «متسطّب». اختار اللغة بالأسهم، وبعدين Tab ينزّلك على أصواتها، واضغط «نزّل الصوت المختار».")
+        hint.set_xalign(0)
+        hint.set_line_wrap(True)
+        hint.set_max_width_chars(64)
+        area.pack_start(hint, False, False, 0)
+
+        lists = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        area.pack_start(lists, True, True, 0)
+
+        self.lang_store = Gtk.ListStore(str, str)
+        self.lang_view = Gtk.TreeView(model=self.lang_store)
+        self.lang_view.set_headers_visible(False)
+        lang_column = Gtk.TreeViewColumn("اللغات")
+        lang_renderer = Gtk.CellRendererText()
+        lang_column.pack_start(lang_renderer, True)
+        lang_column.add_attribute(lang_renderer, "text", 0)
+        self.lang_view.append_column(lang_column)
+        self.lang_view.get_selection().connect("changed", self.on_language)
+        lang_scroller = Gtk.ScrolledWindow()
+        lang_scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        lang_scroller.set_size_request(190, -1)
+        lang_scroller.add(self.lang_view)
+        lists.pack_start(lang_scroller, False, True, 0)
+
+        self.store = Gtk.ListStore(str, str, str, str)
+        self.view = Gtk.TreeView(model=self.store)
+        self.view.set_headers_visible(False)
+        column = Gtk.TreeViewColumn("الأصوات")
+        renderer = Gtk.CellRendererText()
+        renderer.set_property("wrap-width", 450)
+        renderer.set_property("ellipsize", 3)
+        renderer.set_fixed_size(-1, 32)
+        column.pack_start(renderer, True)
+        column.add_attribute(renderer, "text", 0)
+        self.view.append_column(column)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.add(self.view)
+        lists.pack_start(scroller, True, True, 0)
+        self.scroller = scroller
+
+        buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        area.pack_start(buttons, False, False, 0)
+
+        self.download = Gtk.Button(label="نزّل الصوت المختار")
+        self.download.connect("clicked", self.on_download)
+        buttons.pack_start(self.download, True, True, 0)
+
+        self.refresh = Gtk.Button(label="تحديث القايمة")
+        self.refresh.connect("clicked", lambda *a: self.reload())
+        buttons.pack_start(self.refresh, True, True, 0)
+
+        self.status = Gtk.Label(label="")
+        self.status.set_xalign(0)
+        self.status.set_line_wrap(True)
+        area.pack_start(self.status, False, False, 0)
+
+        self.download.set_can_default(True)
+        self.dialog.set_default(self.download)
+        self.reload()
+        self.dialog.show_all()
+        threading.Thread(target=self.refresh_async, daemon=True).start()
+
+    def refresh_async(self):
+        """بيحدّث القايمة من مصدر صاحب الأصوات في الخلفية، والنافذة مفتوحة على القايمة المحفوظة."""
+        fresh, total, error = lib.refresh_catalog()
+        GLib.idle_add(self.refresh_done, fresh, total, error)
+        return False
+
+    def refresh_done(self, fresh, total, error):
+        if error:
+            self.say_status(lib.tr("مش قادر أحدّث قايمة الأصوات، بعرض اللي عندي: %s") % error)
+            return False
+        self.reload()
+        if fresh:
+            self.say_status(lib.tr("فيه %d صوت جديد في القايمة (الكل %d). القايمة اتحدّثت.") % (fresh, total))
+        else:
+            self.say_status(lib.tr("القايمة محدّثة، فيها %d صوت.") % total)
+        return False
+
+    def run(self):
+        self.dialog.run()
+        self.dialog.destroy()
+
+    def say_status(self, text):
+        self.status.set_text(text)
+        try:
+            self.status.get_accessible().emit("announcement", text)
+        except Exception:
+            pass
+
+    def on_key(self, _widget, event):
+        try:
+            if event.keyval == Gdk.KEY_Escape and not self.dialog_open:
+                self.dialog.response(Gtk.ResponseType.CLOSE)
+                return True
+        except Exception:
+            pass
+        return False
+
+    def reload(self, focus_name=None):
+        self.store.clear()
+        self.lang_store.clear()
+        try:
+            self.voices = lib.catalog()
+        except Exception as exc:
+            self.say_status("مش قادر أقرا قايمة الأصوات: %s" % (exc,))
+            self.voices = []
+        self.have = lib.installed()
+        self.groups = {}
+        for voice in self.voices:
+            if voice.get("language") in self.HIDDEN:
+                continue
+            self.groups.setdefault(voice.get("language", "عربي"), []).append(voice)
+        keys = [key for key in self.ORDER if key in self.groups] + [k for k in self.groups if k not in self.ORDER]
+        for key in keys:
+            self.lang_store.append([lib.tr(self.TITLES.get(key, key)), key])
+        target = None
+        if focus_name:
+            for key, items in self.groups.items():
+                if any(v["name"] == focus_name for v in items):
+                    target = key
+                    break
+        if target is None:
+            active = lib.active()
+            for key, items in self.groups.items():
+                if any(v["name"] == active for v in items):
+                    target = key
+                    break
+        if target is None and keys:
+            target = keys[0]
+        for index, key in enumerate(keys):
+            if key == target:
+                self.lang_view.get_selection().select_path(Gtk.TreePath(index))
+                break
+        self.fill(target, focus_name)
+
+    def on_language(self, selection):
+        model, tree_iter = selection.get_selected()
+        if tree_iter is None:
+            return
+        self.fill(model[tree_iter][1], None)
+
+    def fill(self, language, focus_name=None):
+        self.store.clear()
+        if not language:
+            return
+        items = list(self.groups.get(language, []))
+        order = {"ممتاز": 0, "عادي": 1}
+        items.sort(key=lambda v: (order.get(v.get("quality", ""), 2), v.get("name_ar") or v["name"]))
+        for voice in items:
+            name = voice["name"]
+            label = lib.voice_label(voice)
+            quality = lib.tr(voice.get("quality", ""))
+            size = lib.size_local(voice["size"]) if voice.get("size") else ""
+            if name in self.have:
+                kind = "have"
+                state = lib.tr("متسطّب")
+            else:
+                kind = "install"
+                state = lib.tr("محتاج تنزيل")
+                if lib.last_error(voice.get("id") or ""):
+                    state = lib.tr("فشل قبل كده")
+            sep = ", " if lib.ui_language() == "en" else "، "
+            text = sep.join(x for x in (label, quality, size, state) if x)
+            self.store.append([text, kind, name, state])
+        rows = len(self.store)
+        if not rows:
+            self.say_status("مفيش أصوات في اللغة دي")
+            return
+        target = Gtk.TreePath(0)
+        if focus_name:
+            for index in range(rows):
+                if self.store[index][2] == focus_name:
+                    target = Gtk.TreePath(index)
+                    break
+        self.view.get_selection().select_path(target)
+
+    def selected(self):
+        model, tree_iter = self.view.get_selection().get_selected()
+        if tree_iter is None:
+            return None, None
+        return model[tree_iter][1], model[tree_iter][2]
+
+    def on_download(self, *_args):
+        if self.busy:
+            return
+        kind, name = self.selected()
+        if not name:
+            self.say_status("مفيش صوت مختار.")
+            return
+        if kind == "have":
+            self.say_status(lib.tr("%s متسطّب خلاص. اقفله من هنا واختاره من القايمة الأساسية.") % name)
+            return
+        voice = next((item for item in self.voices if item["name"] == name), None)
+        if voice is None:
+            return
+        label = voice.get("name_ar") or name
+        problem = lib.last_error(voice.get("id") or "")
+        dialog = Gtk.MessageDialog(transient_for=self.dialog, modal=True,
+                                   message_type=Gtk.MessageType.QUESTION,
+                                   buttons=Gtk.ButtonsType.NONE,
+                                   text="تنزيل %s؟" % label)
+        detail = lib.tr("%s، %s، %.0f ميجا. مش هينزل أي صوت تاني.") % (
+            label, lib.tr(voice.get("language", "")), voice["size"] / lib.MB)
+        if problem:
+            detail += lib.tr("\nآخر محاولة ما كمّلتش: %s") % problem
+        dialog.format_secondary_text(detail)
+        dialog.add_button("أيوة، نزّله", Gtk.ResponseType.YES)
+        dialog.add_button("لأ، مش دلوقتي", Gtk.ResponseType.NO)
+        self.dialog_open = True
+        answer = dialog.run()
+        self.dialog_open = False
+        dialog.destroy()
+        if answer != Gtk.ResponseType.YES:
+            self.say_status("مفيش تنزيل. زي ما هو.")
+            return
+
+        self.busy = True
+        self.download.set_sensitive(False)
+        self.refresh.set_sensitive(False)
+        self.say_status(lib.tr("بنزّل %s، %.0f ميجا. استنى شوية.") % (label, voice["size"] / lib.MB))
+
+        progress_dialog = Gtk.Dialog(title="تنزيل صوت", transient_for=self.dialog, modal=True)
+        progress_dialog.set_default_size(460, -1)
+        progress_dialog.add_button("إلغاء التنزيل", Gtk.ResponseType.CANCEL)
+        area = progress_dialog.get_content_area()
+        area.set_spacing(8)
+        area.set_border_width(12)
+        self._last_percent = -1
+        self.progress_label = Gtk.Label(label=lib.tr("بنزّل %s، %.0f ميجا. استنى شوية.") % (label, voice["size"] / lib.MB))
+        self.progress_label.set_xalign(0)
+        self.progress_label.set_line_wrap(True)
+        area.add(self.progress_label)
+        self.progress_bar = Gtk.ProgressBar()
+        self.progress_bar.set_show_text(True)
+        self.progress_bar.set_can_focus(True)
+        self.progress_bar.set_text("0 بالمئة")
+        area.add(self.progress_bar)
+        hint = Gtk.Label(label="لو الوصلة قطعت، التنزيل بيكمّل من اللي نزل لوحده.")
+        hint.set_xalign(0)
+        hint.set_line_wrap(True)
+        area.add(hint)
+        progress_dialog.show_all()
+        self.dialog_open = True
+        self.progress_dialog = progress_dialog
+
+        def work():
+            def progress(text):
+                GLib.idle_add(self.say_status, text)
+
+            def bytes_progress(done, total):
+                fraction = (float(done) / total) if total else 0.0
+                GLib.idle_add(self.show_progress, label, done, total, fraction)
+
+            installed, error = lib.fetch_and_install(voice, progress=progress, byte_progress=bytes_progress)
+            GLib.idle_add(self.finish_download, installed, error, label)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_progress(self, label, done, total, fraction):
+        try:
+            percent = int(fraction * 100) if total else 0
+            if total:
+                line = lib.tr("بنزّل %s، %d بالمئة") % (label, percent)
+                self.progress_bar.set_fraction(fraction)
+                self.progress_bar.set_text(lib.tr("%d بالمئة") % percent)
+            else:
+                line = lib.tr("بنزّل %s، %.0f ميجا نزلت") % (label, done / lib.MB)
+                self.progress_bar.pulse()
+            self.progress_label.set_text(line)
+            if percent != getattr(self, "_last_percent", -1):
+                self._last_percent = percent
+                self.say_status(line)
+        except Exception:
+            pass
+        return False
+
+    def finish_download(self, installed, error, label):
+        try:
+            self.progress_dialog.destroy()
+        except Exception:
+            pass
+        self.progress_dialog = None
+        self.dialog_open = False
+        self.busy = False
+        self.download.set_sensitive(True)
+        self.refresh.set_sensitive(True)
+        self.reload(focus_name=installed if not error else None)
+        try:
+            self.window.reload(focus_name=installed if not error else None)
+        except Exception:
+            pass
+        if error:
+            self.message(lib.tr("التنزيل ما كمّلش"), error)
+            return
+        self.message(lib.tr("خلص، اتصطّب"), lib.tr("%s اتسطّب وبقى هو الصوت النشط، وهتلاقيه في القايمة الأساسية. أي جملة هتتقال بصوته على طول.") % installed)
+
+    def message(self, title, body):
+        dialog = Gtk.MessageDialog(transient_for=self.dialog, modal=True,
+                                   message_type=Gtk.MessageType.INFO,
+                                   buttons=Gtk.ButtonsType.OK, text=title)
+        dialog.format_secondary_text(body)
+        self.dialog_open = True
+        dialog.run()
+        self.dialog_open = False
+        dialog.destroy()
+
+
+class SettingsDialog:
+    """إعدادات القراءة، بنفس ترتيب الإضافة: أرقام وتواريخ وأسعار، وأداء، وصوت."""
+
+    TEXT = [
+        ("dates", "قراءة التواريخ بالكلام"),
+        ("hijri", "إضافة التاريخ الهجري بعد الميلادي"),
+        ("times", "قراءة الأوقات بالكلام (14:30 = الثانية والنصف مساء)"),
+        ("currency", "قراءة الأسعار بالعملة"),
+        ("counted", "الأرقام تطابق المعدود (2 رسالة = رسالتان)"),
+        ("abbrev", "فك الاختصارات (د. = دكتور، ص 45 = صفحة)"),
+        ("honorifics", "فك رموز التوقير (ﷺ، (ص)، (رض))"),
+        ("phone", "قراءة الأرقام والأكواد رقم رقم"),
+    ]
+    OTHER = [
+        ("pausal_ending", "الوقف في آخر الجملة"),
+        ("full_case", "حركات الإعراب كاملة (قراءة فصحى)"),
+        ("proofing", "وضع التصحيح: الحركات زي ما هي مكتوبة"),
+        ("read_emojis", "نطق الإيموجي والرموز بالاسم"),
+    ]
+    MIXED = [("auto", "تلقائي: اللاتيني بالصوت الثانوي"), ("arabic", "عربي أولاً"), ("secondary", "الصوت الثانوي أولاً")]
+
+    def __init__(self, parent, window):
+        self.window = window
+        self.data = lib.settings()
+        self.voice_en = lib.english_voice_name()
+        self.punct = lib.punctuation_on()
+
+        self.dialog = Gtk.Dialog(title="إعدادات فصيح", transient_for=parent, flags=0)
+        self.dialog.set_default_size(660, 780)
+        self.dialog.add_button("حفظ", Gtk.ResponseType.OK)
+        self.dialog.add_button("إلغاء", Gtk.ResponseType.CANCEL)
+        self.dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.dialog.connect("key-press-event", self.on_key)
+
+        area = self.dialog.get_content_area()
+        area.set_spacing(6)
+        area.set_border_width(12)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        scroller.add(inner)
+        area.pack_start(scroller, True, True, 0)
+
+        self.boxes = {}
+        self.add_section(inner, "قراءة الأرقام والتواريخ", self.TEXT)
+        self.add_section(inner, "الأداء", self.OTHER)
+
+        inner.pack_start(Gtk.Label(label="قسم: الصوت"), False, False, 6)
+        self.mixed = self.add_combo(inner, "أولوية النص المخلوط عربي/إنجليزي", self.MIXED,
+                                    self.data.get("mixed_priority", "auto"))
+        voices = lib.english_voices() or [self.voice_en]
+        self.voice_combo = self.add_combo(inner, "الصوت الثانوي للنص الإنجليزي",
+                                          [(name, name) for name in voices], self.voice_en)
+        self.punct_box = Gtk.CheckButton(label="نطق علامات الترقيم (مقفول في الأصل)")
+        self.punct_box.set_active(self.punct)
+        inner.pack_start(self.punct_box, False, False, 2)
+
+        quality = lib.quality_state()
+        inner.pack_start(Gtk.Label(label="قسم: جودة الصوت"), False, False, 6)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.pack_start(Gtk.Label(label="الوضوح (٠ إلى ١٠٠، والافتراضي ٥٠)"), False, False, 0)
+        self.clarity = Gtk.SpinButton.new_with_range(0, 100, 5)
+        self.clarity.set_value(quality["clarity"])
+        row.pack_start(self.clarity, False, False, 0)
+        inner.pack_start(row, False, False, 2)
+        self.breath = self.add_combo(inner, "النَّفَس في الصوت",
+                                     [("b0", "طبيعي (مستحسن)"), ("b6", "أقل"), ("b12", "منخفض"), ("b20", "منخفض جداً")],
+                                     quality["breathiness"])
+        self.repair = Gtk.CheckButton(label="إصلاح الحروف (ق، ط، ش)")
+        self.repair.set_active(bool(quality["repair"]))
+        inner.pack_start(self.repair, False, False, 0)
+        self.lively = Gtk.CheckButton(label="صوت أكثر حيوية (فلتر التعديل)")
+        self.lively.set_active(bool(quality["ms"]))
+        inner.pack_start(self.lively, False, False, 0)
+
+        note = Gtk.Label(label="المشكّل: راوي بس في النسخة دي. بارق مش متوفر على لينكس لسه.")
+        note.set_xalign(0)
+        note.set_line_wrap(True)
+        inner.pack_start(note, False, False, 6)
+
+        self.dialog.show_all()
+
+    def add_section(self, box, title, items):
+        box.pack_start(Gtk.Label(label=lib.tr("قسم: %s") % lib.tr(title)), False, False, 6)
+        for key, label in items:
+            check = Gtk.CheckButton(label=label)
+            check.set_active(bool(self.data.get(key) if key in ("pausal_ending", "full_case", "proofing", "read_emojis")
+                                  else self.data.get("textnorm", {}).get(key, True)))
+            self.boxes[key] = check
+            box.pack_start(check, False, False, 0)
+
+    def add_combo(self, box, label, pairs, current):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.pack_start(Gtk.Label(label=label), False, False, 0)
+        combo = Gtk.ComboBoxText()
+        index = 0
+        for i, (key, text) in enumerate(pairs):
+            combo.append(key, text)
+            if key == current:
+                index = i
+        combo.set_active(index)
+        row.pack_start(combo, True, True, 0)
+        box.pack_start(row, False, False, 2)
+        return combo
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.dialog.response(Gtk.ResponseType.CANCEL)
+            return True
+        return False
+
+    def run(self):
+        response = self.dialog.run()
+        if response != Gtk.ResponseType.OK:
+            self.window.say_status("الإعدادات زي ما هي")
+            return
+        data = {"textnorm": {}}
+        for key, _label in self.TEXT:
+            data["textnorm"][key] = self.boxes[key].get_active()
+        for key, _label in self.OTHER:
+            data[key] = self.boxes[key].get_active()
+        data["mixed_priority"] = self.mixed.get_active_id() or "auto"
+        error = lib.save_settings(data)
+        if error:
+            self.window.say_status("مش قدرت أحفظ الإعدادات: %s" % error)
+            return
+        error = lib.set_punctuation(self.punct_box.get_active())
+        if error:
+            self.window.say_status("مش قدرت أحفظ إعداد الترقيم: %s" % error)
+            return
+        chosen = self.voice_combo.get_active_id()
+        if chosen:
+            lib.set_english_voice(chosen)
+        quality = {"clarity": int(self.clarity.get_value()),
+                   "breathiness": self.breath.get_active_id() or "b0",
+                   "repair": self.repair.get_active(),
+                   "ms": self.lively.get_active()}
+        error = lib.save_settings({"quality": quality})
+        if error:
+            self.window.say_status("مش قدرت أحفظ جودة الصوت: %s" % error)
+            return
+        changed, error = lib.apply_quality(quality)
+        if error:
+            self.window.say_status("مش قدرت أطبّق جودة الصوت: %s" % error)
+            return
+        self.window.say_status("الإعدادات اتحفظت، وجودة الصوت اتطبّقت على %d صوت" % changed)
+        self.window.punct.set_active(self.punct_box.get_active())
+        self.window.say_status("الإعدادات اتحفظت")
+
+
+class DictionaryWindow:
+    """قاموس النطق: كلمات تتقال بطريقة تانية. بيتحفظ في config/user-dic.json وبيتطبّق فوراً."""
+
+    def __init__(self, parent, window):
+        self.window = window
+        self.entries = lib.user_dictionary()
+        self.dialog = Gtk.Dialog(title="قاموس النطق", transient_for=parent, flags=0)
+        self.dialog.set_default_size(640, 460)
+        self.dialog.add_button("إغلاق", Gtk.ResponseType.CLOSE)
+        self.dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.dialog.connect("key-press-event", self.on_key)
+        area = self.dialog.get_content_area()
+        area.set_spacing(8)
+        area.set_border_width(12)
+
+        hint = Gtk.Label(label="اكتب الكلمة زي ما بتتكتب، والنطق اللي عايزه يتقال بدالها. بيتحفظ على طول.")
+        hint.set_xalign(0)
+        hint.set_line_wrap(True)
+        area.pack_start(hint, False, False, 0)
+
+        form = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        form.pack_start(Gtk.Label(label="الكلمة"), False, False, 0)
+        self.word = Gtk.Entry()
+        form.pack_start(self.word, True, True, 0)
+        form.pack_start(Gtk.Label(label="النطق"), False, False, 0)
+        self.say = Gtk.Entry()
+        form.pack_start(self.say, True, True, 0)
+        self.add = Gtk.Button(label="إضافة أو تعديل")
+        self.add.connect("clicked", self.on_add)
+        form.pack_start(self.add, False, False, 0)
+        area.pack_start(form, False, False, 0)
+
+        self.store = Gtk.ListStore(str, str, str)
+        self.view = Gtk.TreeView(model=self.store)
+        renderer = Gtk.CellRendererText()
+        column = Gtk.TreeViewColumn("الكلمة ← النطق", renderer, text=0)
+        self.view.append_column(column)
+        self.view.get_selection().connect("changed", self.on_select)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.add(self.view)
+        area.pack_start(scroller, True, True, 0)
+
+        bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.remove = Gtk.Button(label="حذف المختار")
+        self.remove.connect("clicked", self.on_remove)
+        bottom.pack_start(self.remove, False, False, 0)
+        self.status = Gtk.Label(label="")
+        self.status.set_xalign(0)
+        bottom.pack_start(self.status, True, True, 0)
+        area.pack_start(bottom, False, False, 0)
+
+        self.reload()
+        self.dialog.show_all()
+
+    def reload(self, select=None):
+        self.store.clear()
+        for entry in self.entries:
+            row = self.store.append(["%s ← %s" % (entry.get("original", ""), entry.get("replacement", "")),
+                                     entry.get("original", ""), entry.get("replacement", "")])
+            if select and entry.get("original") == select:
+                self.view.get_selection().select_iter(row)
+
+    def on_select(self, selection):
+        model, row = selection.get_selected()
+        if row is None:
+            return
+        self.word.set_text(model[row][1])
+        self.say.set_text(model[row][2])
+
+    def on_add(self, *_args):
+        word = self.word.get_text().strip()
+        replacement = self.say.get_text().strip()
+        if not word or not replacement:
+            self.status.set_text("لازم تكتب الكلمة والنطق الاتنين")
+            return
+        self.entries = [e for e in self.entries if e.get("original", "").strip() != word]
+        self.entries.append({"original": word, "replacement": replacement})
+        error = lib.save_user_dictionary(self.entries)
+        if error:
+            self.status.set_text("مش قدرت أحفظ: %s" % error)
+            return
+        self.reload(select=word)
+        self.status.set_text("اتحفظ: %s" % word)
+        self.word.set_text("")
+        self.say.set_text("")
+
+    def on_remove(self, *_args):
+        model, row = self.view.get_selection().get_selected()
+        if row is None:
+            self.status.set_text("اختار كلمة من اللستة الأول")
+            return
+        word = model[row][1]
+        self.entries = [e for e in self.entries if e.get("original", "").strip() != word]
+        error = lib.save_user_dictionary(self.entries)
+        if error:
+            self.status.set_text("مش قدرت أحفظ: %s" % error)
+            return
+        self.reload()
+        self.status.set_text("اتشال: %s" % word)
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.dialog.response(Gtk.ResponseType.CLOSE)
+            return True
+        return False
+
+    def run(self):
+        self.dialog.run()
+        self.dialog.destroy()
+        self.window.say_status("قاموس النطق: %d كلمة" % len(self.entries))
+
+
+
+
+
+HELP_TEXT = """أصوات فصيح على لينكس
+
+كيف تختار صوتك
+اختار الصوت من اللستة بالأسهم، وبعدين زرار «استخدام الصوت المختار». الصوت المختار بيبقى هو اللي أوركا بتنطق بيه.
+الأصوات الممتازة أكبر في الحجم، وصوتها من تسجيلات حقيقية مش من محرك. بتنزلها من نفس اللستة.
+
+الترقيم
+مقفول في الأصل: العلامات مش بتتنطق، لكن الوقف في آخر الجملة بيفضل موجود. لو عايز تسمع أسماء العلامات، افتح «نطق علامات الترقيم» في الإعدادات.
+
+الإعدادات
+كل مفتاح في الإعدادات بيأثر على الكلام في وقته، من غير ما تعيد تشغيل حاجة. أهمها قراءة التواريخ والأوقات والأسعار بالكلام، وفك الاختصارات، والوقف، وحركات الإعراب.
+
+قاموس النطق
+أي كلمة عايزها تتقال بطريقة معينة، اكتبها في القاموس واكتب النطق اللي عايزه. بيتحفظ على طول وبيتطبّق على الكلام الجاي.
+
+المشكّل
+راوي بس في النسخة دي. بارق مش متوفر على لينكس.
+
+تحديث البرنامج
+من «المزيد» ← «التحقق من تحديث البرنامج» البرنامج بيسأل على آخر إصدار، ولو فيه أحدث بيقولك رقمه ولينك تنزيله.
+التحديث بييجي بتركيب حزمة أحدث فوق القديمة، وبيتحافظ على إعداداتك وقاموسك وأصواتك.
+أما أصوات فصيح، فمن «المزيد» ← «التحقق من تحديثات الأصوات» بتيجي أحدث قايمة الأصوات من مصدر الإضافة نفسه.
+
+اللي مش موجود هنا وليه
+الأصوات العصبية: الإضافة بتشغّل برنامج ويندوز جاهز، ومفيش نسخة لينكس منه.
+تدريب صوت: محتاج ساعات معالجة على الجهاز، ومش مبني هنا.
+أصوات فصيح في البرامج التانية (SAPI5): دي واجهة ويندوز. البديل على لينكس إن أي برنامج بيستخدم خدمة النطق بينطق بفصيح.
+
+لو حاجة وقفت
+كل رسالة خطأ بتطلع بالكلام وبمكتوب. لو الصوت وقف خالص، جرّب: systemctl --user restart speech-dispatcher.service
+"""
+
+
+class HelpWindow:
+    def __init__(self, parent):
+        self.dialog = Gtk.Dialog(title="مساعدة فصيح", transient_for=parent, flags=0)
+        self.dialog.set_default_size(660, 620)
+        self.dialog.add_button("إغلاق", Gtk.ResponseType.CLOSE)
+        self.dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.dialog.connect("key-press-event", self.on_key)
+        area = self.dialog.get_content_area()
+        area.set_border_width(12)
+        label = Gtk.Label(label=HELP_TEXT)
+        label.set_xalign(0)
+        label.set_yalign(0)
+        label.set_line_wrap(True)
+        label.set_selectable(True)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.add(label)
+        area.pack_start(scroller, True, True, 0)
+        self.dialog.show_all()
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.dialog.response(Gtk.ResponseType.CLOSE)
+            return True
+        return False
+
+    def run(self):
+        self.dialog.run()
+        self.dialog.destroy()
+
+
+class MoreWindow:
+    """التحقق من تحديثات الأصوات، تركيب صوت من ملف، المساعدة، واللي مش موجود وليه."""
+
+    def __init__(self, parent, window):
+        self.window = window
+        self.dialog = Gtk.Dialog(title="المزيد", transient_for=parent, flags=0)
+        self.dialog.set_default_size(620, 420)
+        self.dialog.add_button("إغلاق", Gtk.ResponseType.CLOSE)
+        self.dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.dialog.connect("key-press-event", self.on_key)
+        area = self.dialog.get_content_area()
+        area.set_spacing(8)
+        area.set_border_width(12)
+
+        self.update = Gtk.Button(label="التحقق من تحديث البرنامج")
+        self.update.connect("clicked", self.on_update)
+        area.pack_start(self.update, False, False, 0)
+
+        self.check = Gtk.Button(label="التحقق من تحديثات الأصوات")
+        self.check.connect("clicked", self.on_check)
+        area.pack_start(self.check, False, False, 0)
+
+        self.install = Gtk.Button(label="تركيب صوت من ملف")
+        self.install.connect("clicked", self.on_install)
+        area.pack_start(self.install, False, False, 0)
+
+        self.diacritize = Gtk.Button(label="تشكيل نص")
+        self.diacritize.connect("clicked", self.on_diacritize)
+        area.pack_start(self.diacritize, False, False, 0)
+
+        self.convert = Gtk.Button(label="تحويل نص لصوت")
+        self.convert.connect("clicked", self.on_convert)
+        area.pack_start(self.convert, False, False, 0)
+
+        self.help = Gtk.Button(label="المساعدة")
+        self.help.connect("clicked", self.on_help)
+        area.pack_start(self.help, False, False, 0)
+
+        note = Gtk.Label(label="الأصوات العصبية مش موجودة على لينكس: الإضافة بتشغّل برنامج ويندوز جاهز، ومفيش نسخة لينكس منه. تدريب صوت من تسجيلاتك مش مبني هنا كمان، لأنه محتاج ساعات معالجة على الجهاز.")
+        note.set_xalign(0)
+        note.set_line_wrap(True)
+        area.pack_start(note, False, False, 8)
+
+        self.status = Gtk.Label(label="")
+        self.status.set_xalign(0)
+        self.status.set_line_wrap(True)
+        area.pack_start(self.status, True, True, 0)
+        self.dialog.show_all()
+
+    def on_update(self, *_args):
+        self.status.set_text("بيسأل على آخر إصدار...")
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        latest, url, error = lib.check_app_update()
+        if error:
+            self.status.set_text("التحقق فشل: %s" % error)
+            return
+        if lib.app_update_available(latest):
+            self.status.set_text("فيه إصدار أحدث: %s. اللي عندك %s. التنزيل: %s"
+                                 % (latest, lib.APP_VERSION, url or "من نفس اللينك اللي جبت منه الحزمة"))
+        else:
+            self.status.set_text("عندك آخر إصدار (%s)." % lib.APP_VERSION)
+
+    def on_check(self, *_args):
+        self.status.set_text("بيسأل على القايمة...")
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        fresh, total, error = lib.refresh_catalog()
+        if error:
+            self.status.set_text("التحقق فشل: %s" % error)
+            return
+        if fresh:
+            self.status.set_text("فيه %d صوت جديد في القايمة (الكل %d). القايمة اتحدّثت." % (fresh, total))
+            self.window.reload()
+        else:
+            self.status.set_text("مفيش صوت جديد. القايمة فيها %d صوت زي ما هي." % total)
+
+    def on_install(self, *_args):
+        chooser = Gtk.FileChooserDialog(title="اختار ملف الصوت", parent=self.dialog,
+                                        action=Gtk.FileChooserAction.OPEN)
+        chooser.add_buttons("إلغاء", Gtk.ResponseType.CANCEL, "تركيب", Gtk.ResponseType.OK)
+        filters = Gtk.FileFilter()
+        filters.set_name("ملفات الأصوات")
+        filters.add_pattern("*.zip")
+        chooser.add_filter(filters)
+        response = chooser.run()
+        path = chooser.get_filename()
+        chooser.destroy()
+        if response != Gtk.ResponseType.OK or not path:
+            self.status.set_text("اتلغى التركيب")
+            return
+        self.status.set_text("بيركّب...")
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        name, error = lib.install_from_file(path)
+        if error or not name:
+            self.status.set_text("التركيب فشل: %s" % (error or "ملف مش معروف"))
+            return
+        self.status.set_text("اتركّب: %s" % name)
+        self.window.reload()
+
+    def on_diacritize(self, *_args):
+        DiacritizeWindow(self.dialog).run()
+
+    def on_convert(self, *_args):
+        ConvertWindow(self.dialog, self.window).run()
+
+    def on_help(self, *_args):
+        HelpWindow(self.dialog).run()
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.dialog.response(Gtk.ResponseType.CLOSE)
+            return True
+        return False
+
+    def run(self):
+        self.dialog.run()
+        self.dialog.destroy()
+
+
+class ConvertWindow:
+    """تحويل نص لصوت: ملف من الجهاز، اختيار الصوت، وملف WAV جنبه."""
+
+    def __init__(self, parent, window):
+        self.window = window
+        self.dialog = Gtk.Dialog(title="تحويل نص لصوت", transient_for=parent, flags=0)
+        self.dialog.set_default_size(640, 320)
+        self.dialog.add_button("إغلاق", Gtk.ResponseType.CLOSE)
+        self.dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.dialog.connect("key-press-event", self.on_key)
+        area = self.dialog.get_content_area()
+        area.set_spacing(8)
+        area.set_border_width(12)
+
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.pick = Gtk.Button(label="اختار الملف")
+        self.pick.connect("clicked", self.on_pick)
+        row.pack_start(self.pick, False, False, 0)
+        self.file_label = Gtk.Label(label="مفيش ملف مختار")
+        self.file_label.set_xalign(0)
+        row.pack_start(self.file_label, True, True, 0)
+        area.pack_start(row, False, False, 0)
+
+        row2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row2.pack_start(Gtk.Label(label="الصوت"), False, False, 0)
+        self.voice = Gtk.ComboBoxText()
+        voices = sorted(lib.installed()) or ["Riad"]
+        for name in voices:
+            self.voice.append(name, name)
+        current = lib.active()
+        self.voice.set_active(voices.index(current) if current in voices else 0)
+        row2.pack_start(self.voice, True, True, 0)
+        area.pack_start(row2, False, False, 0)
+
+        self.start = Gtk.Button(label="حوّل")
+        self.start.connect("clicked", self.on_start)
+        area.pack_start(self.start, False, False, 0)
+
+        self.bar = Gtk.ProgressBar()
+        area.pack_start(self.bar, False, False, 0)
+        self.status = Gtk.Label(label="")
+        self.status.set_xalign(0)
+        self.status.set_line_wrap(True)
+        area.pack_start(self.status, True, True, 0)
+
+        self.source = None
+        self.busy = False
+        self.dialog.show_all()
+
+    def on_pick(self, *_args):
+        chooser = Gtk.FileChooserDialog(title="اختار الملف", parent=self.dialog,
+                                        action=Gtk.FileChooserAction.OPEN)
+        chooser.add_buttons("إلغاء", Gtk.ResponseType.CANCEL, "اختار", Gtk.ResponseType.OK)
+        filters = Gtk.FileFilter()
+        filters.set_name("ملفات نصية وكتب")
+        for pattern in ("*.txt", "*.md", "*.docx", "*.odt", "*.epub", "*.fb2", "*.html", "*.htm", "*.rtf", "*.csv"):
+            filters.add_pattern(pattern)
+        chooser.add_filter(filters)
+        if chooser.run() == Gtk.ResponseType.OK:
+            self.source = chooser.get_filename()
+            self.file_label.set_text(os.path.basename(self.source))
+        chooser.destroy()
+
+    def on_start(self, *_args):
+        if self.busy:
+            self.status.set_text("فيه تحويل شغال، استنى يخلص")
+            return
+        if not self.source:
+            self.status.set_text("اختار ملف الأول")
+            return
+        try:
+            import book_text
+            text = book_text.read(self.source)
+        except Exception as exc:
+            self.status.set_text("مش قدرت أقرا الملف: %s" % exc)
+            return
+        if not text or not text.strip():
+            self.status.set_text("الملف فاضي")
+            return
+        target = os.path.splitext(self.source)[0] + ".wav"
+        voice = self.voice.get_active_id() or "Riad"
+        self.busy = True
+        self.start.set_sensitive(False)
+        self.bar.set_fraction(0)
+        self.status.set_text("بنحوّل، ٠ بالمئة")
+
+        def progress(done, total):
+            def update():
+                fraction = done / float(total or 1)
+                self.bar.set_fraction(fraction)
+                self.status.set_text("بنحوّل، %d بالمئة" % int(fraction * 100))
+                return False
+            GLib.idle_add(update)
+
+        def work():
+            count, error = lib.convert_text(text, voice, target, progress=progress)
+            def finish():
+                self.busy = False
+                self.start.set_sensitive(True)
+                if error:
+                    self.status.set_text("التحويل وقف: %s" % error)
+                else:
+                    self.bar.set_fraction(1.0)
+                    self.status.set_text("خلص: %s، %d مقطع" % (os.path.basename(target), count))
+                return False
+            GLib.idle_add(finish)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.dialog.response(Gtk.ResponseType.CLOSE)
+            return True
+        return False
+
+    def run(self):
+        self.dialog.run()
+        self.dialog.destroy()
+
+
+class DiacritizeWindow:
+    """تشكيل نص: تحط النص، تدوس شكّل، تاخد النص بالحركات."""
+
+    def __init__(self, parent):
+        self.dialog = Gtk.Dialog(title="تشكيل نص", transient_for=parent, flags=0)
+        self.dialog.set_default_size(680, 520)
+        self.dialog.add_button("إغلاق", Gtk.ResponseType.CLOSE)
+        self.dialog.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.dialog.connect("key-press-event", self.on_key)
+        area = self.dialog.get_content_area()
+        area.set_spacing(8)
+        area.set_border_width(12)
+
+        area.pack_start(Gtk.Label(label="النص الأصلي"), False, False, 0)
+        self.source = Gtk.TextView()
+        self.source.set_wrap_mode(Gtk.WrapMode.WORD)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.add(self.source)
+        area.pack_start(scroll, True, True, 0)
+
+        self.run_button = Gtk.Button(label="شكّل")
+        self.run_button.connect("clicked", self.on_run)
+        area.pack_start(self.run_button, False, False, 0)
+
+        area.pack_start(Gtk.Label(label="النص بالحركات"), False, False, 0)
+        self.result = Gtk.TextView()
+        self.result.set_wrap_mode(Gtk.WrapMode.WORD)
+        self.result.set_editable(False)
+        scroll2 = Gtk.ScrolledWindow()
+        scroll2.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll2.add(self.result)
+        area.pack_start(scroll2, True, True, 0)
+
+        self.copy = Gtk.Button(label="انسخ النص بالحركات")
+        self.copy.connect("clicked", self.on_copy)
+        area.pack_start(self.copy, False, False, 0)
+
+        self.status = Gtk.Label(label="")
+        self.status.set_xalign(0)
+        self.status.set_line_wrap(True)
+        area.pack_start(self.status, False, False, 0)
+        self.dialog.show_all()
+
+    def on_run(self, *_args):
+        buffer = self.source.get_buffer()
+        text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).strip()
+        if not text:
+            self.status.set_text("مفيش نص")
+            return
+        self.status.set_text("بيشكّل...")
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        try:
+            import fasih_synth
+            result = fasih_synth.diacritize(text)
+        except Exception as exc:
+            self.status.set_text("التشكيل فشل: %s" % exc)
+            return
+        if result == text:
+            self.status.set_text("التشكيل مش شغال على الجهاز، النص رجع زي ما هو")
+        else:
+            self.status.set_text("خلص")
+        self.result.get_buffer().set_text(result)
+
+    def on_copy(self, *_args):
+        buffer = self.result.get_buffer()
+        text = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
+        if not text.strip():
+            self.status.set_text("مفيش نص بالحركات ينسخ")
+            return
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(text, -1)
+        self.status.set_text("اتنسخ")
+
+    def on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.dialog.response(Gtk.ResponseType.CLOSE)
+            return True
+        return False
+
+    def run(self):
+        self.dialog.run()
+        self.dialog.destroy()
+
+
+def main():
+    if not os.path.isfile(lib.CATALOG):
+        sys.stderr.write("قايمة الأصوات مش موجودة.\n")
+        return 1
+    Window().run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

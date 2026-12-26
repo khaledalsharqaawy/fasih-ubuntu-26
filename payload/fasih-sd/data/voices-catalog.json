@@ -1,0 +1,544 @@
+{
+ "voices": [
+  {
+   "id": "ahmed",
+   "name": "Ahmed",
+   "name_ar": "أحمد",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 26539262,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Ahmed.zip",
+   "md5": "k6Ga22vXriUIB2t6No3+0g=="
+  },
+  {
+   "id": "ahmed-premium",
+   "name": "Ahmed Premium",
+   "name_ar": "أحمد الممتاز",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 241665238,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Ahmed-Premium.zip",
+   "md5": "oSpiEEZT4ffWM52iGqPEyQ=="
+  },
+  {
+   "id": "aisha",
+   "name": "Aisha",
+   "name_ar": "عائشة",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 12288780,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Aisha.zip",
+   "md5": "HY/KBJb5kav+PneVaNxY2g=="
+  },
+  {
+   "id": "amani",
+   "name": "Amani",
+   "name_ar": "أماني",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 10354976,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Amani.zip",
+   "md5": "qX9rBxj2unaHofHzIxvTaA=="
+  },
+  {
+   "id": "amani-premium",
+   "name": "Amani Premium",
+   "name_ar": "أماني",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 82037644,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Amani-Premium.zip",
+   "md5": "RxEjSr2iKv2K9TbkQtaHig=="
+  },
+  {
+   "id": "amjad",
+   "name": "Amjad",
+   "name_ar": "أمجد",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 20042530,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Amjad.zip",
+   "md5": "FQVDzibnNwCVFi9415qEaw=="
+  },
+  {
+   "id": "amy",
+   "name": "Amy",
+   "name_ar": "إيمي",
+   "language": "إنجليزي",
+   "quality": "عادي",
+   "size": 18326387,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Amy.zip",
+   "md5": "oLl3lI0qkiYbAF8gdMhttw=="
+  },
+  {
+   "id": "amy-premium",
+   "name": "Amy Premium",
+   "name_ar": "إيمي الممتازة",
+   "language": "إنجليزي",
+   "quality": "ممتاز",
+   "size": 211180840,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Amy-Premium.zip",
+   "md5": "ecrbFK+pjDgLqkGOLf3Skw=="
+  },
+  {
+   "id": "arthur",
+   "name": "Arthur",
+   "name_ar": "آرثر",
+   "language": "إنجليزي بريطاني",
+   "quality": "عادي",
+   "size": 17737945,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Arthur.zip",
+   "md5": "O1tLFMyN3ZOQ9rDEuZgDUw=="
+  },
+  {
+   "id": "arthur-premium",
+   "name": "Arthur Premium",
+   "name_ar": "آرثر",
+   "language": "إنجليزي بريطاني",
+   "quality": "ممتاز",
+   "size": 134412468,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Arthur-Premium.zip",
+   "md5": "4aZnziHXcwmJkKj2N+6i7Q=="
+  },
+  {
+   "id": "aseel-premium",
+   "name": "Aseel Premium",
+   "name_ar": "أصيل",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 230458718,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Aseel-Premium.zip",
+   "md5": "/DQbhftTOEF8PHy/RdEARQ=="
+  },
+  {
+   "id": "bassam",
+   "name": "Bassam",
+   "name_ar": "بسّام",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 28281281,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Bassam.zip",
+   "md5": "55Xb9n2ekwhX+jbaZheN8A=="
+  },
+  {
+   "id": "bassam-premium",
+   "name": "Bassam Premium",
+   "name_ar": "بسّام الممتاز",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 219093231,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Bassam-Premium.zip",
+   "md5": "xb6bGzxXKS8zCi3d9ldZLQ=="
+  },
+  {
+   "id": "bassel",
+   "name": "Bassel",
+   "name_ar": "باسل",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 17506022,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Bassel.zip",
+   "md5": "1z1FQl2H6EMzuZPuuWjUIQ=="
+  },
+  {
+   "id": "evan",
+   "name": "Evan",
+   "name_ar": "إيفان",
+   "language": "إنجليزي",
+   "quality": "عادي",
+   "size": 12096225,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Evan.zip",
+   "md5": "RvjUWrKl0unLFb9fZ0qnPA=="
+  },
+  {
+   "id": "faris",
+   "name": "Faris",
+   "name_ar": "فارس",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 17043373,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Faris.zip",
+   "md5": "x2TiarRM3FvTdgnJTVG89g=="
+  },
+  {
+   "id": "gilles-premium",
+   "name": "Gilles Premium",
+   "name_ar": "جيل الممتاز",
+   "language": "فرنسي",
+   "quality": "ممتاز",
+   "size": 278409105,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Gilles-Premium.zip",
+   "md5": "jU1v9m0l5Z4lSelEY4RZag=="
+  },
+  {
+   "id": "hadi",
+   "name": "Hadi",
+   "name_ar": "هادي",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 2497141,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Hadi.zip",
+   "md5": "G4kK4AQJ6ySdlk9cBFdszQ=="
+  },
+  {
+   "id": "haytham",
+   "name": "Haytham",
+   "name_ar": "هيثم",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 18527946,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Haytham.zip",
+   "md5": "h4YVrdx0WMcP9ANxKrWFRw=="
+  },
+  {
+   "id": "haytham-premium",
+   "name": "Haytham Premium",
+   "name_ar": "هيثم",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 147059803,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Haytham-Premium.zip",
+   "md5": "VZLxZS3+iZAsT/U8pTAFyQ=="
+  },
+  {
+   "id": "huda",
+   "name": "Huda",
+   "name_ar": "هدى",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 12884269,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Huda.zip",
+   "md5": "gZWAudMRwfF+N+FDbN3H3g=="
+  },
+  {
+   "id": "jamal",
+   "name": "Jamal",
+   "name_ar": "جمال",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 17230891,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Jamal.zip",
+   "md5": "rTH9kp8Ak7GqZoXjmjh0yg=="
+  },
+  {
+   "id": "jamal-premium",
+   "name": "Jamal Premium",
+   "name_ar": "جمال الممتاز",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 169571407,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Jamal-Premium.zip",
+   "md5": "TKizJW6h2sp8SwK7u8gPSA=="
+  },
+  {
+   "id": "jameel",
+   "name": "Jameel",
+   "name_ar": "جميل",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 14200591,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Jameel.zip",
+   "md5": "VwdD1Sc/adSngR3N7jW/hg=="
+  },
+  {
+   "id": "jameel-premium",
+   "name": "Jameel Premium",
+   "name_ar": "جميل",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 103821024,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Jameel-Premium.zip",
+   "md5": "GvqaggsZTVmTYVRJWf8baA=="
+  },
+  {
+   "id": "jameela",
+   "name": "Jameela",
+   "name_ar": "جميلة",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 10835617,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Jameela.zip",
+   "md5": "Nw6WL6EZT7w0HUtEnaaVCA=="
+  },
+  {
+   "id": "jameela-premium",
+   "name": "Jameela Premium",
+   "name_ar": "جميلة",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 124856200,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Jameela-Premium.zip",
+   "md5": "cwJjAqr121b0fcDMgilXUQ=="
+  },
+  {
+   "id": "jana",
+   "name": "Jana",
+   "name_ar": "جنى",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 17164021,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Jana.zip",
+   "md5": "LEtoV/PkabfvXuYCKln2Xw=="
+  },
+  {
+   "id": "jana-premium",
+   "name": "Jana Premium",
+   "name_ar": "جنى الممتاز",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 188120345,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Jana-Premium.zip",
+   "md5": "TnYfz6Cpt3yOLSYgCTnr2A=="
+  },
+  {
+   "id": "karim",
+   "name": "Karim",
+   "name_ar": "كريم",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 16049099,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Karim.zip",
+   "md5": "A/rdccSsSAJ9mW4bGyARtw=="
+  },
+  {
+   "id": "khaled",
+   "name": "Khaled",
+   "name_ar": "خالد",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 22440290,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Khaled.zip",
+   "md5": "FEw5K6522yr0xXdxtrLsUQ=="
+  },
+  {
+   "id": "khaled-premium",
+   "name": "Khaled Premium",
+   "name_ar": "خالد الممتاز",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 171276058,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Khaled-Premium.zip",
+   "md5": "rnysEwvA8k2JMlHtS5KuWg=="
+  },
+  {
+   "id": "lamees",
+   "name": "Lamees",
+   "name_ar": "لميس",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 12512477,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Lamees.zip",
+   "md5": "6+I6sAHiaVbgN0gw9ygvMQ=="
+  },
+  {
+   "id": "leen",
+   "name": "Leen",
+   "name_ar": "لين",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 18104294,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Leen.zip",
+   "md5": "XEoox+gretLDv7QIqW3s0g=="
+  },
+  {
+   "id": "leen-premium",
+   "name": "Leen Premium",
+   "name_ar": "لين",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 232303780,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Leen-Premium.zip",
+   "md5": "aQ0s4exX2z6YUuWsrzTfew=="
+  },
+  {
+   "id": "murad",
+   "name": "Murad",
+   "name_ar": "مراد",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 15640637,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Murad.zip",
+   "md5": "zkf65ZqBOeSjKbpliLvogA=="
+  },
+  {
+   "id": "murad-premium",
+   "name": "Murad Premium",
+   "name_ar": "مراد",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 115227959,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Murad-Premium.zip",
+   "md5": "GRToPeN28rsgAEBeEKc9uA=="
+  },
+  {
+   "id": "nabil",
+   "name": "Nabil",
+   "name_ar": "نبيل",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 16751505,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Nabil.zip",
+   "md5": "WfovM9EcroyVhhgUfIGgCg=="
+  },
+  {
+   "id": "nour",
+   "name": "Nour",
+   "name_ar": "نور",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 22878137,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Nour.zip",
+   "md5": "0P6zjrYnNUl9M+y4XSGM8A=="
+  },
+  {
+   "id": "rana",
+   "name": "Rana",
+   "name_ar": "رنا",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 13852817,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Rana.zip",
+   "md5": "yz12m6E9YLJqOdZv7Ui/NQ=="
+  },
+  {
+   "id": "rawan",
+   "name": "Rawan",
+   "name_ar": "روان",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 9503111,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Rawan.zip",
+   "md5": "DpJsQp4/RlQBUCOBmLhhWQ=="
+  },
+  {
+   "id": "rawan-premium",
+   "name": "Rawan Premium",
+   "name_ar": "روان",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 117939041,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Rawan-Premium.zip",
+   "md5": "V1Dae39vflrLVFUVtS4+KQ=="
+  },
+  {
+   "id": "reem",
+   "name": "Reem",
+   "name_ar": "ريم",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 11137134,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Reem.zip",
+   "md5": "pde465+wCpyjn68Zq8Itbg=="
+  },
+  {
+   "id": "riad-premium",
+   "name": "Riad Premium",
+   "name_ar": "رياض الممتاز",
+   "language": "عربي وإنجليزي",
+   "quality": "ممتاز",
+   "size": 192465447,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Riad-Premium.zip",
+   "md5": "ocp0XZJP0icfVviWz0K7fA=="
+  },
+  {
+   "id": "rima",
+   "name": "Rima",
+   "name_ar": "ريما",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 13847435,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Rima.zip",
+   "md5": "heI1JM8Znkazuey+BzeFHQ=="
+  },
+  {
+   "id": "samar",
+   "name": "Samar",
+   "name_ar": "سمر",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 13454723,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Samar.zip",
+   "md5": "gLjACHcxeKkR7toUW3HxMQ=="
+  },
+  {
+   "id": "samar-premium",
+   "name": "Samar Premium",
+   "name_ar": "سمر الممتاز",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 134650740,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Samar-Premium.zip",
+   "md5": "GSEKL6aUvmNJPJnsQUyT5w=="
+  },
+  {
+   "id": "sami",
+   "name": "Sami",
+   "name_ar": "سامي",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 6948975,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Sami.zip",
+   "md5": "l87OiUk64QI4GbJgVyLqdQ=="
+  },
+  {
+   "id": "shahrazad",
+   "name": "Shahrazad",
+   "name_ar": "شهرزاد",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 5325089,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Shahrazad.zip",
+   "md5": "xH5z4IpuL9XOGg8npMoL5g=="
+  },
+  {
+   "id": "zayd",
+   "name": "Zayd",
+   "name_ar": "زيد",
+   "language": "عربي",
+   "quality": "عادي",
+   "size": 18398480,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Zayd.zip",
+   "md5": "4S5zz7RErB7MQx+Qt2pOVw=="
+  },
+  {
+   "id": "zayd-premium",
+   "name": "Zayd Premium",
+   "name_ar": "زيد",
+   "language": "عربي",
+   "quality": "ممتاز",
+   "size": 231767721,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-voice-Zayd-Premium.zip",
+   "md5": "9EgfD8DxzuWXPVEw5TUCRA=="
+  },
+  {
+   "id": "german",
+   "name": "German",
+   "name_ar": "الألمانية",
+   "language": "ألماني",
+   "quality": "عادي",
+   "size": 2154155,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-language-German.zip",
+   "md5": "VvCZjjFRDSGlY41N9KmmYQ=="
+  },
+  {
+   "id": "norwegian",
+   "name": "Norwegian",
+   "name_ar": "النرويجية",
+   "language": "نرويجي",
+   "quality": "عادي",
+   "size": 2578804,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-language-Norwegian.zip",
+   "md5": "v32/rkPjCbs6j20GyhaD5g=="
+  },
+  {
+   "id": "turkish",
+   "name": "Turkish",
+   "name_ar": "التركية",
+   "language": "تركي",
+   "quality": "عادي",
+   "size": 12690,
+   "url": "https://github.com/riadassoum/Fasih/releases/download/voices/Fasih-language-Turkish.zip",
+   "md5": "nvojb5Yxf6AzOGfdijFxnQ=="
+  }
+ ]
+}

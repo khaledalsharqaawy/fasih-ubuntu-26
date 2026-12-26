@@ -1,0 +1,48 @@
+--- a/bin/fasih_synth.py
++++ b/bin/fasih_synth.py
+@@ -236,7 +236,10 @@
+     except (TypeError, ValueError):
+         value = 0.0
+     value = max(-100.0, min(100.0, value))
+-    return 10 ** (value / 100.0)
++    # سقف +6 ديسيبل: خدمة النطق (وأوركا معاها) بتبعت volume=100، والتكبير ×10 القديم
++    # كان بيسحق الصوت في الليميتر ويطلع مخروش. المقاس: crest factor كان بينزل من
++    # 13 ديسيبل عند volume=0 لـ4.7 عند 100، وبقى 12 مع السقف ده.
++    return min(2.0, 10 ** (value / 100.0))
+ 
+ 
+ def rate_percent(rate):
+@@ -403,7 +406,7 @@
+ 
+ def play(path):
+     """بيشغّل الملف بأول أداة صوت متاحة، وبيرجع True لو نجح."""
+-    for command in (["paplay", path], ["aplay", "-q", path],
++    for command in (["paplay", path], ["pw-play", path], ["aplay", "-q", path],
+                     ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", path]):
+         tool = command[0]
+         if not any(os.access(os.path.join(folder, tool), os.X_OK)
+@@ -718,7 +721,9 @@
+         count = -1
+         log("RESIDENT wav in %.0f ms" % ((time.time() - started) * 1000))
+     else:
+-        final = os.path.join(CACHE, "last.wav")
++        # ملف لكل جملة: لو جملتين اتولّدوا في نفس اللحظة، التانية ما بتكتبش فوق
++        # الملف اللي الأولى بتتشغّل منه (ده كان بيقطع الصوت ويخرّبه).
++        final = os.path.join(CACHE, "utt-%d-%d.wav" % (os.getpid(), int(started * 1000) % 100000))
+         count, error = render_to_wav(text, volume, rate, pitch, voice_ar, final)
+         if error:
+             log("RENDER FAILED %s" % error)
+@@ -735,6 +740,13 @@
+         log("OK segments=%s played=%s volume=%s warm=%s" % (count, played, volume, bool(warm)))
+         return 0 if played else 1
+     finally:
++        if not warm:
++            # آخر جملة دايمًا بتتساب في last.wav للفحص، بعد ما التشغيل يخلص
++            try:
++                if os.path.exists(final):
++                    os.replace(final, os.path.join(CACHE, "last.wav"))
++            except OSError:
++                pass
+         if warm and not warm.startswith(os.path.join(CACHE, "resident")):
+             try:
+                 os.unlink(warm)

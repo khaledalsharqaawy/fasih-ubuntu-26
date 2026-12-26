@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""أصوات فصيح من الطرفية: قايمة مرقّمة، رقم واحد، وتنزيل صوت واحد بس.
+
+النافذة الرسومية (fasih-voices-gui) هي الطريق الأساسي؛ الأمر ده للناس اللي بتفضّل الطرفية.
+"""
+
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fasih_voices_lib as lib
+
+
+def say(text=""):
+    print(text, flush=True)
+
+
+def main():
+    try:
+        voices = lib.catalog()
+    except (OSError, ValueError) as exc:
+        say("مش قادر أقرا قايمة الأصوات: %s" % (exc,))
+        return 1
+
+    have = lib.installed()
+    available = [voice for voice in voices if voice["name"] not in have]
+    here = lib.arabic_installed()
+    current = lib.active()
+
+    say("أصوات فصيح. الصوت العربي النشط دلوقتي: %s" % current)
+    say()
+    choices = []
+    if available:
+        say("أصوات تقدر تنزّلها (اكتب رقمها):")
+        for voice in available:
+            choices.append(("install", voice))
+            say("%d. %s، %s، %s" % (len(choices), voice.get("name_ar") or voice["name"],
+                                    voice.get("language", ""), lib.size_text(voice["size"])))
+        say()
+    else:
+        say("كل الأصوات متسطّبة عندك.")
+        say()
+    say("أصوات عربية متسطّبة تقدر تخليها هي النشطة (اكتب رقمها):")
+    for name, info in here:
+        choices.append(("switch", name))
+        mark = " (نشط)" if name == current else ""
+        say("%d. %s، %s%s" % (len(choices), name, lib.size_text(info["size"]), mark))
+    say()
+    say("0. خروج من غير أي تحميل")
+    say()
+
+    try:
+        answer = input("الرقم: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        say()
+        say("مفيش اختيار، مفيش تحميل.")
+        return 0
+    if not answer.isdigit():
+        say("ده مش رقم من القايمة. مفيش تحميل.")
+        return 0
+    choice = int(answer)
+    if choice == 0:
+        say("مفيش تحميل. تمام.")
+        return 0
+    if choice < 1 or choice > len(choices):
+        say("الرقم ده مش في القايمة. مفيش تحميل.")
+        return 0
+
+    kind, item = choices[choice - 1]
+    if kind == "switch":
+        lib.rename_slot(item)
+        lib.set_active(item)
+        say("خلص. الصوت النشط بقى %s." % item)
+        return 0
+
+    say()
+    say("هحمّل %s بس، %s." % (item.get("name_ar") or item["name"], lib.size_text(item["size"])))
+    name, error = lib.fetch_and_install(item, progress=say)
+    if error:
+        say(error)
+        return 1
+    say()
+    say("خلص. %s اتسطّب، وبقى هو الصوت النشط." % name)
+    say("أي جملة هتتقال بصوته على طول من غير إعادة تشغيل.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
