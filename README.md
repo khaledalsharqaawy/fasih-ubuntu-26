@@ -35,6 +35,14 @@
 bash ~/Downloads/fasih-2604.run
 ```
 
+أو من الترمنال على طول:
+
+```bash
+cd ~/Downloads
+curl -LO https://github.com/khaledalsharqaawy/fasih-ubuntu-26/releases/latest/download/fasih-2604.run
+bash fasih-2604.run
+```
+
 الملف واحد بيشيل جواه كل حاجة: ملفات فصيح + مكتبات بايثون للنسخ ٣.١٢ و٣.١٣ و٣.١٤.
 مش محتاج تفكّ ضغط ولا تعمل أي خطوة تانية، ومش محتاج نت.
 
